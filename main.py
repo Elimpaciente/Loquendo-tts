@@ -12,7 +12,7 @@ app = FastAPI()
 ODDCAST_TTS_URL = "http://cache-a.oddcast.com/tts/genB.php"
 ODDCAST_ACCOUNT_ID = "9066743"
 MAX_CHARS = 20000
-CHUNK_SIZE = 4000  # Dividir texto cada 4000 caracteres
+CHUNK_SIZE = 4000
 
 # Diccionario de voces disponibles en Oddcast
 VOICES = {
@@ -94,7 +94,12 @@ async def root():
             "status_code": 400,
             "message": "Parameters 'voice' and 'text' are required",
             "developer": "El Impaciente",
-            "telegram_channel": "https://t.me/Apisimpacientes"
+            "telegram_channel": "https://t.me/Apisimpacientes",
+            "endpoints": {
+                "tts": "/tts?voice=Esperanza&text=Hola",
+                "voices": "/voices",
+                "voice_config": "/voice/{voice_name}"
+            }
         },
         status_code=400
     )
@@ -135,6 +140,7 @@ async def text_to_speech_main(voice: str = "", text: str = ""):
         )
     
     try:
+        # EXTRACCIÓN AUTOMÁTICA DE CONFIGURACIÓN INTERNA
         voice_config = VOICES[voice]
         
         # Si el texto es pequeño, hacer una sola solicitud
@@ -149,7 +155,7 @@ async def text_to_speech_main(voice: str = "", text: str = ""):
                 headers={"Content-Disposition": "inline; filename=audio.mp3"}
             )
         
-        # Si el texto es largo, dividir en chunks y unir con pydub
+        # Si el texto es largo, dividir en chunks
         chunks = split_text(text, CHUNK_SIZE)
         audio_segments = []
         
@@ -158,12 +164,10 @@ async def text_to_speech_main(voice: str = "", text: str = ""):
             audio_segment = AudioSegment.from_mp3(BytesIO(audio_data))
             audio_segments.append(audio_segment)
         
-        # Unir todos los segmentos
         combined_audio = audio_segments[0]
         for segment in audio_segments[1:]:
             combined_audio += segment
         
-        # Exportar a MP3
         output = BytesIO()
         combined_audio.export(output, format="mp3")
         output.seek(0)
@@ -191,6 +195,7 @@ async def text_to_speech_api(voice: str = "", text: str = ""):
 
 @app.get("/voices")
 async def list_voices():
+    """Lista todas las voces disponibles con información básica"""
     formatted_voices = [
         {
             "name": name,
@@ -210,19 +215,72 @@ async def list_voices():
 
 @app.get("/api/voices")
 async def list_voices_api():
-    formatted_voices = [
-        {
-            "name": name,
-            "gender": info["gender"],
-            "language": info["language"]
-        }
-        for name, info in VOICES.items()
-    ]
+    return await list_voices()
+
+@app.get("/voice/{voice_name}")
+async def get_voice_config(voice_name: str):
+    """
+    NUEVO: Obtiene la configuración completa de una voz específica
+    Útil para debugging o para usar los parámetros directamente con Oddcast
+    """
+    if voice_name not in VOICES:
+        return JSONResponse(
+            content={
+                "status_code": 404,
+                "message": f"Voice '{voice_name}' not found",
+                "developer": "El Impaciente",
+                "telegram_channel": "https://t.me/Apisimpacientes"
+            },
+            status_code=404
+        )
+    
+    voice_config = VOICES[voice_name]
     
     return {
         "status_code": 200,
+        "voice_name": voice_name,
+        "config": {
+            "gender": voice_config["gender"],
+            "language": voice_config["language"],
+            "oddcast_params": {
+                "EID": voice_config["engine"],
+                "LID": voice_config["lang"],
+                "VID": voice_config["voice"]
+            }
+        },
+        "example_url": f"{ODDCAST_TTS_URL}?EID={voice_config['engine']}&LID={voice_config['lang']}&VID={voice_config['voice']}&TXT=Hello&EXT=mp3&ACC={ODDCAST_ACCOUNT_ID}",
         "developer": "El Impaciente",
-        "telegram_channel": "https://t.me/Apisimpacientes",
-        "total": len(formatted_voices),
-        "voices": formatted_voices
+        "telegram_channel": "https://t.me/Apisimpacientes"
     }
+
+@app.get("/api/voice/{voice_name}")
+async def get_voice_config_api(voice_name: str):
+    return await get_voice_config(voice_name)
+
+@app.get("/languages")
+async def list_languages():
+    """
+    NUEVO: Lista todos los idiomas disponibles agrupados
+    """
+    languages = {}
+    
+    for name, info in VOICES.items():
+        lang = info["language"]
+        if lang not in languages:
+            languages[lang] = []
+        languages[lang].append({
+            "name": name,
+            "gender": info["gender"]
+        })
+    
+    return {
+        "status_code": 200,
+        "total_languages": len(languages),
+        "languages": languages,
+        "developer": "El Impaciente",
+        "telegram_channel": "https://t.me/Apisimpacientes"
+    }
+
+@app.get("/api/languages")
+async def list_languages_api():
+    return await list_languages()
