@@ -224,13 +224,7 @@ async def root():
             "telegram_channels": [
                 "https://t.me/Apisimpacientes",
                 "https://t.me/Tech_VisionaryM_M"
-            ],
-            "endpoints": {
-                "tts": "/tts?voice=Esperanza&text=Hola",
-                "voices": "/voices",
-                "voice_config": "/voice/{voice_name}",
-                "languages": "/languages"
-            }
+            ]
         },
         status_code=400
     )
