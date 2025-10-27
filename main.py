@@ -201,7 +201,7 @@ async def generate_oddcast_audio(text: str, voice_config: dict):
         "EID": voice_config["engine"],
         "LID": voice_config["lang"],
         "VID": voice_config["voice"],
-        "TXT": quote(text),
+        "TXT": text,  # FIX: Pass raw text; httpx will encode spaces as %20, etc.
         "EXT": "mp3",
         "ACC": ODDCAST_ACCOUNT_ID,
         "HTTP_ERR": "0"
