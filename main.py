@@ -220,8 +220,11 @@ async def root():
         content={
             "status_code": 400,
             "message": "Parameters 'voice' and 'text' are required",
-            "developer": "El Impaciente",
-            "telegram_channel": "https://t.me/Apisimpacientes",
+            "desarrolladores": "El Impaciente Cañadas y David Treminio Canales",
+            "telegram_channels": [
+                "https://t.me/Apisimpacientes",
+                "https://t.me/Tech_VisionaryM_M"
+            ],
             "endpoints": {
                 "tts": "/tts?voice=Esperanza&text=Hola",
                 "voices": "/voices",
@@ -239,8 +242,11 @@ async def text_to_speech_main(voice: str = "", text: str = ""):
             content={
                 "status_code": 400,
                 "message": "Parameters 'voice' and 'text' are required",
-                "developer": "El Impaciente",
-                "telegram_channel": "https://t.me/Apisimpacientes"
+                "desarrolladores": "El Impaciente Cañadas y David Treminio Canales",
+                "telegram_channels": [
+                    "https://t.me/Apisimpacientes",
+                    "https://t.me/Tech_VisionaryM_M"
+                ]
             },
             status_code=400
         )
@@ -250,8 +256,11 @@ async def text_to_speech_main(voice: str = "", text: str = ""):
             content={
                 "status_code": 400,
                 "message": "You have exceeded the character limit. You cannot go over 600 characters.",
-                "developer": "El Impaciente",
-                "telegram_channel": "https://t.me/Apisimpacientes"
+                "desarrolladores": "El Impaciente Cañadas y David Treminio Canales",
+                "telegram_channels": [
+                    "https://t.me/Apisimpacientes",
+                    "https://t.me/Tech_VisionaryM_M"
+                ]
             },
             status_code=400
         )
@@ -261,8 +270,11 @@ async def text_to_speech_main(voice: str = "", text: str = ""):
             content={
                 "status_code": 400,
                 "message": f"Voice '{voice}' not found. Use /voices to see available voices",
-                "developer": "El Impaciente",
-                "telegram_channel": "https://t.me/Apisimpacientes"
+                "desarrolladores": "El Impaciente Cañadas y David Treminio Canales",
+                "telegram_channels": [
+                    "https://t.me/Apisimpacientes",
+                    "https://t.me/Tech_VisionaryM_M"
+                ]
             },
             status_code=400
         )
@@ -286,8 +298,11 @@ async def text_to_speech_main(voice: str = "", text: str = ""):
             content={
                 "status_code": 400,
                 "message": f"Error processing the request: {str(e)}",
-                "developer": "El Impaciente",
-                "telegram_channel": "https://t.me/Apisimpacientes"
+                "desarrolladores": "El Impaciente Cañadas y David Treminio Canales",
+                "telegram_channels": [
+                    "https://t.me/Apisimpacientes",
+                    "https://t.me/Tech_VisionaryM_M"
+                ]
             },
             status_code=400
         )
@@ -310,8 +325,11 @@ async def list_voices():
     
     return {
         "status_code": 200,
-        "developer": "El Impaciente",
-        "telegram_channel": "https://t.me/Apisimpacientes",
+        "desarrolladores": "El Impaciente Cañadas y David Treminio Canales",
+        "telegram_channels": [
+            "https://t.me/Apisimpacientes",
+            "https://t.me/Tech_VisionaryM_M"
+        ],
         "total": len(formatted_voices),
         "voices": formatted_voices
     }
@@ -331,8 +349,11 @@ async def get_voice_config(voice_name: str):
             content={
                 "status_code": 404,
                 "message": f"Voice '{voice_name}' not found",
-                "developer": "El Impaciente",
-                "telegram_channel": "https://t.me/Apisimpacientes"
+                "desarrolladores": "El Impaciente Cañadas y David Treminio Canales",
+                "telegram_channels": [
+                    "https://t.me/Apisimpacientes",
+                    "https://t.me/Tech_VisionaryM_M"
+                ]
             },
             status_code=404
         )
@@ -352,8 +373,11 @@ async def get_voice_config(voice_name: str):
             }
         },
         "example_url": f"{ODDCAST_TTS_URL}?EID={voice_config['engine']}&LID={voice_config['lang']}&VID={voice_config['voice']}&TXT=Hello&EXT=mp3&ACC={ODDCAST_ACCOUNT_ID}",
-        "developer": "El Impaciente",
-        "telegram_channel": "https://t.me/Apisimpacientes"
+        "desarrolladores": "El Impaciente Cañadas y David Treminio Canales",
+        "telegram_channels": [
+            "https://t.me/Apisimpacientes",
+            "https://t.me/Tech_VisionaryM_M"
+        ]
     }
 
 @app.get("/api/voice/{voice_name}")
@@ -380,8 +404,11 @@ async def list_languages():
         "status_code": 200,
         "total_languages": len(languages),
         "languages": languages,
-        "developer": "El Impaciente",
-        "telegram_channel": "https://t.me/Apisimpacientes"
+        "desarrolladores": "El Impaciente Cañadas y David Treminio Canales",
+        "telegram_channels": [
+            "https://t.me/Apisimpacientes",
+            "https://t.me/Tech_VisionaryM_M"
+        ]
     }
 
 @app.get("/api/languages")
