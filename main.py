@@ -220,7 +220,7 @@ async def root():
         content={
             "status_code": 400,
             "message": "Parameters 'voice' and 'text' are required",
-            "desarrolladores": "El Impaciente y David Treminio",
+            "developers": "El Impaciente and David Treminio",
             "telegram_channels": [
                 "https://t.me/Apisimpacientes",
                 "https://t.me/Tech_VisionaryM_M"
@@ -236,7 +236,7 @@ async def text_to_speech_main(voice: str = "", text: str = ""):
             content={
                 "status_code": 400,
                 "message": "Parameters 'voice' and 'text' are required",
-                "desarrolladores": "El Impaciente y David Treminio",
+                "developers": "El Impaciente and David Treminio",
                 "telegram_channels": [
                     "https://t.me/Apisimpacientes",
                     "https://t.me/Tech_VisionaryM_M"
@@ -250,7 +250,7 @@ async def text_to_speech_main(voice: str = "", text: str = ""):
             content={
                 "status_code": 400,
                 "message": "You have exceeded the character limit. You cannot go over 600 characters.",
-                "desarrolladores": "El Impaciente y David Treminio",
+                "developers": "El Impaciente and David Treminio",
                 "telegram_channels": [
                     "https://t.me/Apisimpacientes",
                     "https://t.me/Tech_VisionaryM_M"
@@ -264,7 +264,7 @@ async def text_to_speech_main(voice: str = "", text: str = ""):
             content={
                 "status_code": 400,
                 "message": f"Voice '{voice}' not found. Use /voices to see available voices",
-                "desarrolladores": "El Impaciente y David Treminio",
+                "developers": "El Impaciente and David Treminio",
                 "telegram_channels": [
                     "https://t.me/Apisimpacientes",
                     "https://t.me/Tech_VisionaryM_M"
@@ -292,7 +292,7 @@ async def text_to_speech_main(voice: str = "", text: str = ""):
             content={
                 "status_code": 400,
                 "message": f"Error processing the request: {str(e)}",
-                "desarrolladores": "El Impaciente y David Treminio",
+                "developers": "El Impaciente and David Treminio",
                 "telegram_channels": [
                     "https://t.me/Apisimpacientes",
                     "https://t.me/Tech_VisionaryM_M"
@@ -319,7 +319,7 @@ async def list_voices():
     
     return {
         "status_code": 200,
-        "desarrolladores": "El Impaciente y David Treminio",
+        "developers": "El Impaciente and David Treminio",
         "telegram_channels": [
             "https://t.me/Apisimpacientes",
             "https://t.me/Tech_VisionaryM_M"
@@ -343,7 +343,7 @@ async def get_voice_config(voice_name: str):
             content={
                 "status_code": 404,
                 "message": f"Voice '{voice_name}' not found",
-                "desarrolladores": "El Impaciente y David Treminio",
+                "developers": "El Impaciente and David Treminio",
                 "telegram_channels": [
                     "https://t.me/Apisimpacientes",
                     "https://t.me/Tech_VisionaryM_M"
@@ -367,7 +367,7 @@ async def get_voice_config(voice_name: str):
             }
         },
         "example_url": f"{ODDCAST_TTS_URL}?EID={voice_config['engine']}&LID={voice_config['lang']}&VID={voice_config['voice']}&TXT=Hello&EXT=mp3&ACC={ODDCAST_ACCOUNT_ID}",
-        "desarrolladores": "El Impaciente y David Treminio",
+        "developers": "El Impaciente and David Treminio",
         "telegram_channels": [
             "https://t.me/Apisimpacientes",
             "https://t.me/Tech_VisionaryM_M"
@@ -398,7 +398,7 @@ async def list_languages():
         "status_code": 200,
         "total_languages": len(languages),
         "languages": languages,
-        "desarrolladores": "El Impaciente y David Treminio",
+        "developers": "El Impaciente and David Treminio",
         "telegram_channels": [
             "https://t.me/Apisimpacientes",
             "https://t.me/Tech_VisionaryM_M"
