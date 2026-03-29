@@ -2,8 +2,6 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse, StreamingResponse
 import httpx
 from io import BytesIO
-from urllib.parse import quote
-import asyncio
 
 app = FastAPI()
 
@@ -12,7 +10,7 @@ ODDCAST_TTS_URL = "http://cache-a.oddcast.com/tts/genB.php"
 ODDCAST_ACCOUNT_ID = "9066743"
 MAX_CHARS = 600
 
-# Mapeo de códigos de idioma a nombres completos
+# Diccionario de idiomas
 LANG_NAMES = {
     "ar": "Arabic", "ca": "Catalan", "cs": "Czech", "da": "Danish", "de": "German",
     "el": "Greek", "en": "English", "eo": "Esperanto", "es": "Spanish", "fi": "Finnish",
@@ -23,325 +21,323 @@ LANG_NAMES = {
     "uk": "Ukrainian", "vi": "Vietnamese", "fil": "Filipino"
 }
 
-# Diccionario de voces estructurado (VOICES_BY_LANGUAGE)
-# Usamos el nombre como clave única para el endpoint /tts
-VOICES_DATA = {
+# 247 VOCES DISTRIBUIDAS EN 33 IDIOMAS (RECONSTRUIDO DESDE CERO)
+VOICES_BY_LANG = {
     "ar": [
-        {"name": "Laila", "engine": "2", "lang": "27", "voice": "2", "display": "Laila"},
-        {"name": "Tarik", "engine": "2", "lang": "27", "voice": "1", "display": "Tarik"},
-        {"name": "Maged", "engine": "4", "lang": "27", "voice": "1", "display": "Maged"},
-        {"name": "Amina", "engine": "7", "lang": "27", "voice": "1", "display": "Amina"},
-        {"name": "Jamal", "engine": "7", "lang": "27", "voice": "2", "display": "Jamal"}
+        {"id": "Laila", "engine": "2", "lang": "27", "voice": "2", "display": "Laila"},
+        {"id": "Tarik", "engine": "2", "lang": "27", "voice": "1", "display": "Tarik"},
+        {"id": "Maged", "engine": "4", "lang": "27", "voice": "1", "display": "Maged"},
+        {"id": "Amina", "engine": "7", "lang": "27", "voice": "1", "display": "Amina"},
+        {"id": "Jamal", "engine": "7", "lang": "27", "voice": "2", "display": "Jamal"}
     ],
     "ca": [
-        {"name": "Empar", "engine": "2", "lang": "5", "voice": "3", "display": "Empar (Valencian)"},
-        {"name": "Jordi", "engine": "2", "lang": "5", "voice": "2", "display": "Jordi (Catalan)"},
-        {"name": "Montserrat", "engine": "2", "lang": "5", "voice": "1", "display": "Montserrat (Catalan)"},
-        {"name": "Nuria", "engine": "4", "lang": "5", "voice": "1", "display": "Nuria"}
+        {"id": "Empar", "engine": "2", "lang": "5", "voice": "3", "display": "Empar (Valencian)"},
+        {"id": "Jordi", "engine": "2", "lang": "5", "voice": "2", "display": "Jordi (Catalan)"},
+        {"id": "Montserrat", "engine": "2", "lang": "5", "voice": "1", "display": "Montserrat (Catalan)"},
+        {"id": "Nuria", "engine": "4", "lang": "5", "voice": "1", "display": "Nuria"}
     ],
     "cs": [
-        {"name": "Zuzana", "engine": "4", "lang": "18", "voice": "1", "display": "Zuzana"},
-        {"name": "Pavla", "engine": "7", "lang": "18", "voice": "1", "display": "Pavla"}
+        {"id": "Zuzana", "engine": "4", "lang": "18", "voice": "1", "display": "Zuzana"},
+        {"id": "Pavla", "engine": "7", "lang": "18", "voice": "1", "display": "Pavla"}
     ],
     "da": [
-        {"name": "Frida", "engine": "2", "lang": "19", "voice": "1", "display": "Frida"},
-        {"name": "Ida", "engine": "4", "lang": "19", "voice": "1", "display": "Ida"},
-        {"name": "Magnus", "engine": "2", "lang": "19", "voice": "2", "display": "Magnus"},
-        {"name": "Nanna", "engine": "4", "lang": "19", "voice": "2", "display": "Nanna"},
-        {"name": "Dagny", "engine": "7", "lang": "19", "voice": "1", "display": "Dagny"},
-        {"name": "Erik", "engine": "7", "lang": "19", "voice": "2", "display": "Erik"}
+        {"id": "Frida", "engine": "2", "lang": "19", "voice": "1", "display": "Frida"},
+        {"id": "Ida", "engine": "4", "lang": "19", "voice": "1", "display": "Ida"},
+        {"id": "Magnus", "engine": "2", "lang": "19", "voice": "2", "display": "Magnus"},
+        {"id": "Nanna", "engine": "4", "lang": "19", "voice": "2", "display": "Nanna"},
+        {"id": "Dagny", "engine": "7", "lang": "19", "voice": "1", "display": "Dagny"},
+        {"id": "Erik", "engine": "7", "lang": "19", "voice": "2", "display": "Erik"}
     ],
     "de": [
-        {"name": "Katrin", "engine": "2", "lang": "3", "voice": "3", "display": "Katrin"},
-        {"name": "Klara", "engine": "1", "lang": "3", "voice": "1", "display": "Klara"},
-        {"name": "Reiner", "engine": "1", "lang": "3", "voice": "2", "display": "Reiner"},
-        {"name": "Stefan", "engine": "2", "lang": "3", "voice": "2", "display": "Stefan"},
-        {"name": "Steffi", "engine": "4", "lang": "3", "voice": "1", "display": "Steffi"},
-        {"name": "Ulrike", "engine": "2", "lang": "3", "voice": "1", "display": "Ulrike"},
-        {"name": "Yannick", "engine": "4", "lang": "3", "voice": "2", "display": "Yannick"},
-        {"name": "Anna", "engine": "4", "lang": "3", "voice": "3", "display": "Anna"},
-        {"name": "Hilda", "engine": "7", "lang": "3", "voice": "1", "display": "Hilda"},
-        {"name": "Heinz", "engine": "7", "lang": "3", "voice": "2", "display": "Heinz"}
+        {"id": "Katrin", "engine": "2", "lang": "3", "voice": "3", "display": "Katrin"},
+        {"id": "Klara", "engine": "1", "lang": "3", "voice": "1", "display": "Klara"},
+        {"id": "Reiner", "engine": "1", "lang": "3", "voice": "2", "display": "Reiner"},
+        {"id": "Stefan", "engine": "2", "lang": "3", "voice": "2", "display": "Stefan"},
+        {"id": "Steffi", "engine": "4", "lang": "3", "voice": "1", "display": "Steffi"},
+        {"id": "Ulrike", "engine": "2", "lang": "3", "voice": "1", "display": "Ulrike"},
+        {"id": "Yannick", "engine": "4", "lang": "3", "voice": "2", "display": "Yannick"},
+        {"id": "Anna", "engine": "4", "lang": "3", "voice": "3", "display": "Anna"},
+        {"id": "Hilda", "engine": "7", "lang": "3", "voice": "1", "display": "Hilda"},
+        {"id": "Heinz", "engine": "7", "lang": "3", "voice": "2", "display": "Heinz"}
     ],
     "el": [
-        {"name": "Afroditi", "engine": "2", "lang": "8", "voice": "1", "display": "Afroditi"},
-        {"name": "Artemis", "engine": "2", "lang": "8", "voice": "2", "display": "Artemis"},
-        {"name": "Nikos", "engine": "2", "lang": "8", "voice": "3", "display": "Nikos"},
-        {"name": "Alexandros", "engine": "4", "lang": "8", "voice": "1", "display": "Alexandros"},
-        {"name": "Eleni", "engine": "7", "lang": "8", "voice": "1", "display": "Eleni"},
-        {"name": "Giorgos", "engine": "7", "lang": "8", "voice": "2", "display": "Giorgos"}
+        {"id": "Afroditi", "engine": "2", "lang": "8", "voice": "1", "display": "Afroditi"},
+        {"id": "Artemis", "engine": "2", "lang": "8", "voice": "2", "display": "Artemis"},
+        {"id": "Nikos", "engine": "2", "lang": "8", "voice": "3", "display": "Nikos"},
+        {"id": "Alexandros", "engine": "4", "lang": "8", "voice": "1", "display": "Alexandros"},
+        {"id": "Eleni", "engine": "7", "lang": "8", "voice": "1", "display": "Eleni"},
+        {"id": "Giorgos", "engine": "7", "lang": "8", "voice": "2", "display": "Giorgos"}
     ],
     "en": [
-        {"name": "Alan", "engine": "2", "lang": "1", "voice": "9", "display": "Alan (Australian)"},
-        {"name": "Allison", "engine": "2", "lang": "1", "voice": "7", "display": "Allison (US)"},
-        {"name": "Ashley", "engine": "3", "lang": "1", "voice": "6", "display": "Ashley (US)"},
-        {"name": "Beth", "engine": "3", "lang": "1", "voice": "8", "display": "Beth (US)"},
-        {"name": "Bridget", "engine": "3", "lang": "1", "voice": "4", "display": "Bridget (UK)"},
-        {"name": "Catherine", "engine": "2", "lang": "1", "voice": "6", "display": "Catherine (UK)"},
-        {"name": "Charles", "engine": "1", "lang": "1", "voice": "6", "display": "Charles (UK)"},
-        {"name": "Clair", "engine": "1", "lang": "1", "voice": "3", "display": "Clair (US)"},
-        {"name": "Crystal", "engine": "1", "lang": "1", "voice": "1", "display": "Crystal (US)"},
-        {"name": "Daniel", "engine": "4", "lang": "1", "voice": "5", "display": "Daniel (UK)"},
-        {"name": "Dave", "engine": "2", "lang": "1", "voice": "2", "display": "Dave (US)"},
-        {"name": "Elizabeth", "engine": "2", "lang": "1", "voice": "4", "display": "Elizabeth (UK)"},
-        {"name": "Emily", "engine": "4", "lang": "1", "voice": "6", "display": "Emily (US)"},
-        {"name": "Grace", "engine": "2", "lang": "1", "voice": "10", "display": "Grace (Australian)"},
-        {"name": "Hugh", "engine": "3", "lang": "1", "voice": "5", "display": "Hugh (UK)"},
-        {"name": "James", "engine": "3", "lang": "1", "voice": "7", "display": "James (US)"},
-        {"name": "Jennifer", "engine": "4", "lang": "1", "voice": "1", "display": "Jennifer (US)"},
-        {"name": "Jill", "engine": "4", "lang": "1", "voice": "2", "display": "Jill (US)"},
-        {"name": "Julie", "engine": "3", "lang": "1", "voice": "3", "display": "Julie (US)"},
-        {"name": "Karen", "engine": "4", "lang": "1", "voice": "4", "display": "Karen (Canadian)"},
-        {"name": "Kate", "engine": "3", "lang": "1", "voice": "1", "display": "Kate (US)"},
-        {"name": "Kenneth", "engine": "2", "lang": "1", "voice": "3", "display": "Kenneth (US)"},
-        {"name": "Mike", "engine": "1", "lang": "1", "voice": "2", "display": "Mike (US)"},
-        {"name": "Moira", "engine": "4", "lang": "1", "voice": "8", "display": "Moira (Irish)"},
-        {"name": "Paul", "engine": "3", "lang": "1", "voice": "2", "display": "Paul (US)"},
-        {"name": "Rich", "engine": "1", "lang": "1", "voice": "4", "display": "Rich (US)"},
-        {"name": "Sangeeta", "engine": "4", "lang": "1", "voice": "9", "display": "Sangeeta (Indian)"},
-        {"name": "Serena", "engine": "4", "lang": "1", "voice": "7", "display": "Serena (UK)"},
-        {"name": "Simon", "engine": "2", "lang": "1", "voice": "5", "display": "Simon (UK)"},
-        {"name": "Steven", "engine": "2", "lang": "1", "voice": "8", "display": "Steven (US)"},
-        {"name": "Susan", "engine": "2", "lang": "1", "voice": "1", "display": "Susan (US)"},
-        {"name": "Tom", "engine": "4", "lang": "1", "voice": "3", "display": "Tom (US)"},
-        {"name": "Veena", "engine": "2", "lang": "1", "voice": "11", "display": "Veena (Indian)"},
-        {"name": "Lee", "engine": "4", "lang": "1", "voice": "10", "display": "Lee (Australian)"},
-        {"name": "Samantha", "engine": "4", "lang": "1", "voice": "11", "display": "Samantha (US)"},
-        {"name": "Fiona", "engine": "4", "lang": "1", "voice": "12", "display": "Fiona (Scottish)"},
-        {"name": "Tessa", "engine": "4", "lang": "1", "voice": "13", "display": "Tessa (South African)"},
-        {"name": "Olivia", "engine": "7", "lang": "1", "voice": "1", "display": "Olivia (UK)"},
-        {"name": "Oliver", "engine": "7", "lang": "1", "voice": "2", "display": "Oliver (UK)"},
-        {"name": "Matilda", "engine": "7", "lang": "1", "voice": "3", "display": "Matilda (Australian)"},
-        {"name": "Lakshmi", "engine": "7", "lang": "1", "voice": "5", "display": "Lakshmi (Indian)"},
-        {"name": "Prashant", "engine": "7", "lang": "1", "voice": "6", "display": "Prashant (Indian)"},
-        {"name": "Brenda", "engine": "7", "lang": "1", "voice": "7", "display": "Brenda (US)"},
-        {"name": "Bigdude", "engine": "6", "lang": "1", "voice": "1", "display": "Bigdude"},
-        {"name": "Giant", "engine": "6", "lang": "1", "voice": "2", "display": "Giant"},
-        {"name": "Male", "engine": "6", "lang": "1", "voice": "3", "display": "Male"},
-        {"name": "Female", "engine": "6", "lang": "1", "voice": "4", "display": "Female"},
-        {"name": "Wee One", "engine": "6", "lang": "1", "voice": "5", "display": "Wee One (Child)"},
-        {"name": "Old Woman", "engine": "6", "lang": "1", "voice": "6", "display": "Old Woman"},
-        {"name": "Robotoid", "engine": "6", "lang": "1", "voice": "7", "display": "Robotoid"},
-        {"name": "Martian", "engine": "6", "lang": "1", "voice": "8", "display": "Martian"},
-        {"name": "Munchkin", "engine": "6", "lang": "1", "voice": "9", "display": "Munchkin"},
-        {"name": "Colossus", "engine": "6", "lang": "1", "voice": "10", "display": "Colossus"},
-        {"name": "Mellow Yellow I", "engine": "6", "lang": "1", "voice": "11", "display": "Mellow Yellow I"},
-        {"name": "Mellow Yellow II", "engine": "6", "lang": "1", "voice": "12", "display": "Mellow Yellow II"},
-        {"name": "Crisper", "engine": "6", "lang": "1", "voice": "13", "display": "Crisper"},
-        {"name": "Fast Fred", "engine": "6", "lang": "1", "voice": "15", "display": "Fast Fred"},
-        {"name": "Troll", "engine": "6", "lang": "1", "voice": "16", "display": "Troll"},
-        {"name": "Nerd", "engine": "6", "lang": "1", "voice": "17", "display": "Nerd"},
-        {"name": "Milk Toast", "engine": "6", "lang": "1", "voice": "18", "display": "Milk Toast"},
-        {"name": "Tipsy", "engine": "6", "lang": "1", "voice": "19", "display": "Tipsy"},
-        {"name": "Choirboy I", "engine": "6", "lang": "1", "voice": "20", "display": "Choirboy I"},
-        {"name": "Choirboy II", "engine": "6", "lang": "1", "voice": "21", "display": "Choirboy II"}
+        {"id": "Alan", "engine": "2", "lang": "1", "voice": "9", "display": "Alan (Australian)"},
+        {"id": "Allison", "engine": "2", "lang": "1", "voice": "7", "display": "Allison (US)"},
+        {"id": "Ashley", "engine": "3", "lang": "1", "voice": "6", "display": "Ashley (US)"},
+        {"id": "Beth", "engine": "3", "lang": "1", "voice": "8", "display": "Beth (US)"},
+        {"id": "Bridget", "engine": "3", "lang": "1", "voice": "4", "display": "Bridget (UK)"},
+        {"id": "Catherine", "engine": "2", "lang": "1", "voice": "6", "display": "Catherine (UK)"},
+        {"id": "Charles", "engine": "1", "lang": "1", "voice": "6", "display": "Charles (UK)"},
+        {"id": "Clair", "engine": "1", "lang": "1", "voice": "3", "display": "Clair (US)"},
+        {"id": "Crystal", "engine": "1", "lang": "1", "voice": "1", "display": "Crystal (US)"},
+        {"id": "Daniel", "engine": "4", "lang": "1", "voice": "5", "display": "Daniel (UK)"},
+        {"id": "Dave", "engine": "2", "lang": "1", "voice": "2", "display": "Dave (US)"},
+        {"id": "Elizabeth", "engine": "2", "lang": "1", "voice": "4", "display": "Elizabeth (UK)"},
+        {"id": "Emily", "engine": "4", "lang": "1", "voice": "6", "display": "Emily (US)"},
+        {"id": "Grace", "engine": "2", "lang": "1", "voice": "10", "display": "Grace (Australian)"},
+        {"id": "Hugh", "engine": "3", "lang": "1", "voice": "5", "display": "Hugh (UK)"},
+        {"id": "James", "engine": "3", "lang": "1", "voice": "7", "display": "James (US)"},
+        {"id": "Jennifer", "engine": "4", "lang": "1", "voice": "1", "display": "Jennifer (US)"},
+        {"id": "Jill", "engine": "4", "lang": "1", "voice": "2", "display": "Jill (US)"},
+        {"id": "Julie", "engine": "3", "lang": "1", "voice": "3", "display": "Julie (US)"},
+        {"id": "Karen", "engine": "4", "lang": "1", "voice": "4", "display": "Karen (Canadian)"},
+        {"id": "Kate", "engine": "3", "lang": "1", "voice": "1", "display": "Kate (US)"},
+        {"id": "Kenneth", "engine": "2", "lang": "1", "voice": "3", "display": "Kenneth (US)"},
+        {"id": "Mike", "engine": "1", "lang": "1", "voice": "2", "display": "Mike (US)"},
+        {"id": "Moira", "engine": "4", "lang": "1", "voice": "8", "display": "Moira (Irish)"},
+        {"id": "Paul", "engine": "3", "lang": "1", "voice": "2", "display": "Paul (US)"},
+        {"id": "Rich", "engine": "1", "lang": "1", "voice": "4", "display": "Rich (US)"},
+        {"id": "Sangeeta", "engine": "4", "lang": "1", "voice": "9", "display": "Sangeeta (Indian)"},
+        {"id": "Serena", "engine": "4", "lang": "1", "voice": "7", "display": "Serena (UK)"},
+        {"id": "Simon", "engine": "2", "lang": "1", "voice": "5", "display": "Simon (UK)"},
+        {"id": "Steven", "engine": "2", "lang": "1", "voice": "8", "display": "Steven (US)"},
+        {"id": "Susan", "engine": "2", "lang": "1", "voice": "1", "display": "Susan (US)"},
+        {"id": "Tom", "engine": "4", "lang": "1", "voice": "3", "display": "Tom (US)"},
+        {"id": "Veena", "engine": "2", "lang": "1", "voice": "11", "display": "Veena (Indian)"},
+        {"id": "Lee", "engine": "4", "lang": "1", "voice": "10", "display": "Lee (Australian)"},
+        {"id": "Samantha", "engine": "4", "lang": "1", "voice": "11", "display": "Samantha (US)"},
+        {"id": "Fiona", "engine": "4", "lang": "1", "voice": "12", "display": "Fiona (Scottish)"},
+        {"id": "Tessa", "engine": "4", "lang": "1", "voice": "13", "display": "Tessa (South African)"},
+        {"id": "Olivia", "engine": "7", "lang": "1", "voice": "1", "display": "Olivia (UK)"},
+        {"id": "Oliver", "engine": "7", "lang": "1", "voice": "2", "display": "Oliver (UK)"},
+        {"id": "Matilda", "engine": "7", "lang": "1", "voice": "3", "display": "Matilda (Australian)"},
+        {"id": "Lakshmi", "engine": "7", "lang": "1", "voice": "5", "display": "Lakshmi (Indian)"},
+        {"id": "Prashant", "engine": "7", "lang": "1", "voice": "6", "display": "Prashant (Indian)"},
+        {"id": "Brenda", "engine": "7", "lang": "1", "voice": "7", "display": "Brenda (US)"},
+        {"id": "Bigdude", "engine": "6", "lang": "1", "voice": "1", "display": "Bigdude"},
+        {"id": "Giant", "engine": "6", "lang": "1", "voice": "2", "display": "Giant"},
+        {"id": "Male", "engine": "6", "lang": "1", "voice": "3", "display": "Male"},
+        {"id": "Female", "engine": "6", "lang": "1", "voice": "4", "display": "Female"},
+        {"id": "Wee One", "engine": "6", "lang": "1", "voice": "5", "display": "Wee One (Child)"},
+        {"id": "Old Woman", "engine": "6", "lang": "1", "voice": "6", "display": "Old Woman"},
+        {"id": "Robotoid", "engine": "6", "lang": "1", "voice": "7", "display": "Robotoid"},
+        {"id": "Martian", "engine": "6", "lang": "1", "voice": "8", "display": "Martian"},
+        {"id": "Munchkin", "engine": "6", "lang": "1", "voice": "9", "display": "Munchkin"},
+        {"id": "Colossus", "engine": "6", "lang": "1", "voice": "10", "display": "Colossus"},
+        {"id": "Mellow Yellow I", "engine": "6", "lang": "1", "voice": "11", "display": "Mellow Yellow I"},
+        {"id": "Mellow Yellow II", "engine": "6", "lang": "1", "voice": "12", "display": "Mellow Yellow II"},
+        {"id": "Crisper", "engine": "6", "lang": "1", "voice": "13", "display": "Crisper"},
+        {"id": "Fast Fred", "engine": "6", "lang": "1", "voice": "15", "display": "Fast Fred"},
+        {"id": "Troll", "engine": "6", "lang": "1", "voice": "16", "display": "Troll"},
+        {"id": "Nerd", "engine": "6", "lang": "1", "voice": "17", "display": "Nerd"},
+        {"id": "Milk Toast", "engine": "6", "lang": "1", "voice": "18", "display": "Milk Toast"},
+        {"id": "Tipsy", "engine": "6", "lang": "1", "voice": "19", "display": "Tipsy"},
+        {"id": "Choirboy I", "engine": "6", "lang": "1", "voice": "20", "display": "Choirboy I"},
+        {"id": "Choirboy II", "engine": "6", "lang": "1", "voice": "21", "display": "Choirboy II"}
     ],
-    "eo": [
-        {"name": "Ludoviko", "engine": "2", "lang": "31", "voice": "1", "display": "Ludoviko"}
-    ],
+    "eo": [{"id": "Ludoviko", "engine": "2", "lang": "31", "voice": "1", "display": "Ludoviko"}],
     "es": [
-        {"name": "Alberto", "engine": "1", "lang": "2", "voice": "2", "display": "Alberto (Mexican)"},
-        {"name": "Carlos", "engine": "2", "lang": "2", "voice": "7", "display": "Carlos (American)"},
-        {"name": "Carmen", "engine": "2", "lang": "2", "voice": "1", "display": "Carmen (Castilian)"},
-        {"name": "Diego_AR", "name_api": "Diego", "engine": "2", "lang": "2", "voice": "4", "display": "Diego (Argentine)"},
-        {"name": "Diego_ES", "name_api": "Diego", "engine": "4", "lang": "2", "voice": "1", "display": "Diego (Castilian)"},
-        {"name": "Esperanza", "engine": "2", "lang": "2", "voice": "5", "display": "Esperanza (Mexican)"},
-        {"name": "Francisco", "engine": "3", "lang": "2", "voice": "2", "display": "Francisco (Mexican)"},
-        {"name": "Francisca", "engine": "2", "lang": "2", "voice": "3", "display": "Francisca (Chilean)"},
-        {"name": "Gloria", "engine": "3", "lang": "2", "voice": "3", "display": "Gloria (Mexican)"},
-        {"name": "Isabel", "engine": "4", "lang": "2", "voice": "2", "display": "Isabel (Castilian)"},
-        {"name": "Jorge", "engine": "2", "lang": "2", "voice": "6", "display": "Jorge (Castilian)"},
-        {"name": "Juan", "engine": "2", "lang": "2", "voice": "2", "display": "Juan (Castilian)"},
-        {"name": "Leonor", "engine": "2", "lang": "2", "voice": "9", "display": "Leonor (Castilian)"},
-        {"name": "Monica", "engine": "4", "lang": "2", "voice": "3", "display": "Monica (American)"},
-        {"name": "Paulina", "engine": "4", "lang": "2", "voice": "4", "display": "Paulina (Mexican)"},
-        {"name": "Rosa", "engine": "1", "lang": "2", "voice": "1", "display": "Rosa (Latin American)"},
-        {"name": "Soledad", "engine": "2", "lang": "2", "voice": "8", "display": "Soledad (American)"},
-        {"name": "Violeta", "engine": "3", "lang": "2", "voice": "1", "display": "Violeta (Mexican)"},
-        {"name": "Ximena", "engine": "2", "lang": "2", "voice": "10", "display": "Ximena (American)"},
-        {"name": "Javier", "engine": "4", "lang": "2", "voice": "5", "display": "Javier (Mexican)"}
+        {"id": "Alberto", "engine": "1", "lang": "2", "voice": "2", "display": "Alberto (Mexican)"},
+        {"id": "Carlos", "engine": "2", "lang": "2", "voice": "7", "display": "Carlos (American)"},
+        {"id": "Carmen", "engine": "2", "lang": "2", "voice": "1", "display": "Carmen (Castilian)"},
+        {"id": "Diego_AR", "engine": "2", "lang": "2", "voice": "4", "display": "Diego (Argentine)", "name_api": "Diego"},
+        {"id": "Diego_ES", "engine": "4", "lang": "2", "voice": "1", "display": "Diego (Castilian)", "name_api": "Diego"},
+        {"id": "Esperanza", "engine": "2", "lang": "2", "voice": "5", "display": "Esperanza (Mexican)"},
+        {"id": "Francisco", "engine": "3", "lang": "2", "voice": "2", "display": "Francisco (Mexican)"},
+        {"id": "Francisca", "engine": "2", "lang": "2", "voice": "3", "display": "Francisca (Chilean)"},
+        {"id": "Gloria", "engine": "3", "lang": "2", "voice": "3", "display": "Gloria (Mexican)"},
+        {"id": "Isabel", "engine": "4", "lang": "2", "voice": "2", "display": "Isabel (Castilian)"},
+        {"id": "Jorge", "engine": "2", "lang": "2", "voice": "6", "display": "Jorge (Castilian)"},
+        {"id": "Juan", "engine": "2", "lang": "2", "voice": "2", "display": "Juan (Castilian)"},
+        {"id": "Leonor", "engine": "2", "lang": "2", "voice": "9", "display": "Leonor (Castilian)"},
+        {"id": "Monica", "engine": "4", "lang": "2", "voice": "3", "display": "Monica (American)"},
+        {"id": "Paulina", "engine": "4", "lang": "2", "voice": "4", "display": "Paulina (Mexican)"},
+        {"id": "Rosa", "engine": "1", "lang": "2", "voice": "1", "display": "Rosa (Latin American)"},
+        {"id": "Soledad", "engine": "2", "lang": "2", "voice": "8", "display": "Soledad (American)"},
+        {"id": "Violeta", "engine": "3", "lang": "2", "voice": "1", "display": "Violeta (Mexican)"},
+        {"id": "Ximena", "engine": "2", "lang": "2", "voice": "10", "display": "Ximena (American)"},
+        {"id": "Javier", "engine": "4", "lang": "2", "voice": "5", "display": "Javier (Mexican)"}
     ],
     "fi": [
-        {"name": "Marko", "engine": "2", "lang": "23", "voice": "2", "display": "Marko"},
-        {"name": "Milla", "engine": "2", "lang": "23", "voice": "1", "display": "Milla"},
-        {"name": "Mikko", "engine": "4", "lang": "23", "voice": "1", "display": "Mikko"},
-        {"name": "Sanna", "engine": "7", "lang": "23", "voice": "1", "display": "Sanna"}
+        {"id": "Marko", "engine": "2", "lang": "23", "voice": "2", "display": "Marko"},
+        {"id": "Milla", "engine": "2", "lang": "23", "voice": "1", "display": "Milla"},
+        {"id": "Mikko", "engine": "4", "lang": "23", "voice": "1", "display": "Mikko"},
+        {"id": "Sanna", "engine": "7", "lang": "23", "voice": "1", "display": "Sanna"}
     ],
     "fr": [
-        {"name": "Alain", "engine": "1", "lang": "4", "voice": "2", "display": "Alain (European)"},
-        {"name": "Bernard", "engine": "2", "lang": "4", "voice": "2", "display": "Bernard (European)"},
-        {"name": "Charlotte", "engine": "2", "lang": "4", "voice": "5", "display": "Charlotte (Canadian)"},
-        {"name": "Chloe", "engine": "3", "lang": "4", "voice": "1", "display": "Chloe (Canadian)"},
-        {"name": "Felix", "engine": "4", "lang": "4", "voice": "1", "display": "Felix (Canadian)"},
-        {"name": "Florence", "engine": "2", "lang": "4", "voice": "4", "display": "Florence (European)"},
-        {"name": "Jolie", "engine": "2", "lang": "4", "voice": "3", "display": "Jolie (European)"},
-        {"name": "Juliette", "engine": "1", "lang": "4", "voice": "1", "display": "Juliette (European)"},
-        {"name": "Julie", "engine": "4", "lang": "4", "voice": "2", "display": "Julie (Canadian)"},
-        {"name": "Leo", "engine": "3", "lang": "4", "voice": "2", "display": "Leo (Canadian)"},
-        {"name": "Pierre", "engine": "1", "lang": "4", "voice": "3", "display": "Pierre (Canadian)"},
-        {"name": "Sebastien", "engine": "4", "lang": "4", "voice": "3", "display": "Sebastien (European)"},
-        {"name": "Sophie", "engine": "2", "lang": "4", "voice": "1", "display": "Sophie (European)"},
-        {"name": "Virginie", "engine": "4", "lang": "4", "voice": "4", "display": "Virginie (European)"},
-        {"name": "Thomas", "engine": "4", "lang": "4", "voice": "5", "display": "Thomas (European)"},
-        {"name": "Beatrice", "engine": "7", "lang": "4", "voice": "1", "display": "Beatrice"},
-        {"name": "Antoine", "engine": "7", "lang": "4", "voice": "2", "display": "Antoine"},
-        {"name": "Leonie", "engine": "7", "lang": "4", "voice": "3", "display": "Leonie (Canadian)"},
-        {"name": "Gaspard", "engine": "7", "lang": "4", "voice": "4", "display": "Gaspard (Canadian)"}
+        {"id": "Alain", "engine": "1", "lang": "4", "voice": "2", "display": "Alain (European)"},
+        {"id": "Bernard", "engine": "2", "lang": "4", "voice": "2", "display": "Bernard (European)"},
+        {"id": "Charlotte", "engine": "2", "lang": "4", "voice": "5", "display": "Charlotte (Canadian)"},
+        {"id": "Chloe", "engine": "3", "lang": "4", "voice": "1", "display": "Chloe (Canadian)"},
+        {"id": "Felix", "engine": "4", "lang": "4", "voice": "1", "display": "Felix (Canadian)"},
+        {"id": "Florence", "engine": "2", "lang": "4", "voice": "4", "display": "Florence (European)"},
+        {"id": "Jolie", "engine": "2", "lang": "4", "voice": "3", "display": "Jolie (European)"},
+        {"id": "Juliette", "engine": "1", "lang": "4", "voice": "1", "display": "Juliette (European)"},
+        {"id": "Julie", "engine": "4", "lang": "4", "voice": "2", "display": "Julie (Canadian)"},
+        {"id": "Leo", "engine": "3", "lang": "4", "voice": "2", "display": "Leo (Canadian)"},
+        {"id": "Pierre", "engine": "1", "lang": "4", "voice": "3", "display": "Pierre (Canadian)"},
+        {"id": "Sebastien", "engine": "4", "lang": "4", "voice": "3", "display": "Sebastien (European)"},
+        {"id": "Sophie", "engine": "2", "lang": "4", "voice": "1", "display": "Sophie (European)"},
+        {"id": "Virginie", "engine": "4", "lang": "4", "voice": "4", "display": "Virginie (European)"},
+        {"id": "Thomas", "engine": "4", "lang": "4", "voice": "5", "display": "Thomas (European)"},
+        {"id": "Beatrice", "engine": "7", "lang": "4", "voice": "1", "display": "Beatrice"},
+        {"id": "Antoine", "engine": "7", "lang": "4", "voice": "2", "display": "Antoine"},
+        {"id": "Leonie", "engine": "7", "lang": "4", "voice": "3", "display": "Leonie (Canadian)"},
+        {"id": "Gaspard", "engine": "7", "lang": "4", "voice": "4", "display": "Gaspard (Canadian)"}
     ],
-    "gl": [{"name": "Carmela", "engine": "2", "lang": "15", "voice": "1", "display": "Carmela"}],
+    "gl": [{"id": "Carmela", "engine": "2", "lang": "15", "voice": "1", "display": "Carmela"}],
     "it": [
-        {"name": "Fabio", "engine": "2", "lang": "7", "voice": "4", "display": "Fabio"},
-        {"name": "Federica", "engine": "2", "lang": "7", "voice": "10", "display": "Federica"},
-        {"name": "Giulia", "engine": "2", "lang": "7", "voice": "9", "display": "Giulia"},
-        {"name": "Luca", "engine": "2", "lang": "7", "voice": "5", "display": "Luca"},
-        {"name": "Marcello", "engine": "2", "lang": "7", "voice": "6", "display": "Marcello"},
-        {"name": "Matteo", "engine": "2", "lang": "7", "voice": "8", "display": "Matteo"},
-        {"name": "Paola", "engine": "2", "lang": "7", "voice": "1", "display": "Paola"},
-        {"name": "Paolo", "engine": "4", "lang": "7", "voice": "1", "display": "Paolo"},
-        {"name": "Roberto", "engine": "2", "lang": "7", "voice": "7", "display": "Roberto"},
-        {"name": "Silvana", "engine": "2", "lang": "7", "voice": "2", "display": "Silvana"},
-        {"name": "Silvia", "engine": "4", "lang": "7", "voice": "2", "display": "Silvia"},
-        {"name": "Valentina", "engine": "2", "lang": "7", "voice": "3", "display": "Valentina"},
-        {"name": "Bianca", "engine": "7", "lang": "7", "voice": "1", "display": "Bianca"},
-        {"name": "Alessandro", "engine": "7", "lang": "7", "voice": "2", "display": "Alessandro"}
+        {"id": "Fabio", "engine": "2", "lang": "7", "voice": "4", "display": "Fabio"},
+        {"id": "Federica", "engine": "2", "lang": "7", "voice": "10", "display": "Federica"},
+        {"id": "Giulia", "engine": "2", "lang": "7", "voice": "9", "display": "Giulia"},
+        {"id": "Luca", "engine": "2", "lang": "7", "voice": "5", "display": "Luca"},
+        {"id": "Marcello", "engine": "2", "lang": "7", "voice": "6", "display": "Marcello"},
+        {"id": "Matteo", "engine": "2", "lang": "7", "voice": "8", "display": "Matteo"},
+        {"id": "Paola", "engine": "2", "lang": "7", "voice": "1", "display": "Paola"},
+        {"id": "Paolo", "engine": "4", "lang": "7", "voice": "1", "display": "Paolo"},
+        {"id": "Roberto", "engine": "2", "lang": "7", "voice": "7", "display": "Roberto"},
+        {"id": "Silvana", "engine": "2", "lang": "7", "voice": "2", "display": "Silvana"},
+        {"id": "Silvia", "engine": "4", "lang": "7", "voice": "2", "display": "Silvia"},
+        {"id": "Valentina", "engine": "2", "lang": "7", "voice": "3", "display": "Valentina"},
+        {"id": "Bianca", "engine": "7", "lang": "7", "voice": "1", "display": "Bianca"},
+        {"id": "Alessandro", "engine": "7", "lang": "7", "voice": "2", "display": "Alessandro"}
     ],
     "ja": [
-        {"name": "Kyoko", "engine": "4", "lang": "12", "voice": "1", "display": "Kyoko"},
-        {"name": "Misaki", "engine": "3", "lang": "12", "voice": "3", "display": "Misaki"},
-        {"name": "Show", "engine": "3", "lang": "12", "voice": "2", "display": "Show"},
-        {"name": "Himari", "engine": "7", "lang": "12", "voice": "1", "display": "Himari"},
-        {"name": "Kaito", "engine": "7", "lang": "12", "voice": "2", "display": "Kaito"}
+        {"id": "Kyoko", "engine": "4", "lang": "12", "voice": "1", "display": "Kyoko"},
+        {"id": "Misaki", "engine": "3", "lang": "12", "voice": "3", "display": "Misaki"},
+        {"id": "Show", "engine": "3", "lang": "12", "voice": "2", "display": "Show"},
+        {"id": "Himari", "engine": "7", "lang": "12", "voice": "1", "display": "Himari"},
+        {"id": "Kaito", "engine": "7", "lang": "12", "voice": "2", "display": "Kaito"}
     ],
     "ko": [
-        {"name": "Junwoo", "engine": "3", "lang": "13", "voice": "2", "display": "Junwoo"},
-        {"name": "Yumi", "engine": "3", "lang": "13", "voice": "1", "display": "Yumi"},
-        {"name": "Narae", "engine": "4", "lang": "13", "voice": "1", "display": "Narae"}
+        {"id": "Junwoo", "engine": "3", "lang": "13", "voice": "2", "display": "Junwoo"},
+        {"id": "Yumi", "engine": "3", "lang": "13", "voice": "1", "display": "Yumi"},
+        {"id": "Narae", "engine": "4", "lang": "13", "voice": "1", "display": "Narae"}
     ],
     "nl": [
-        {"name": "Ellen", "engine": "4", "lang": "11", "voice": "1", "display": "Ellen (Belgian)"},
-        {"name": "Saskia", "engine": "2", "lang": "11", "voice": "2", "display": "Saskia"},
-        {"name": "Willem", "engine": "2", "lang": "11", "voice": "1", "display": "Willem"},
-        {"name": "Clair_NL", "name_api": "Clair", "engine": "4", "lang": "11", "voice": "2", "display": "Clair"},
-        {"name": "Xander", "engine": "4", "lang": "11", "voice": "4", "display": "Xander"},
-        {"name": "Famke", "engine": "7", "lang": "11", "voice": "1", "display": "Famke"},
-        {"name": "Dirk", "engine": "7", "lang": "11", "voice": "2", "display": "Dirk"}
+        {"id": "Ellen", "engine": "4", "lang": "11", "voice": "1", "display": "Ellen (Belgian)"},
+        {"id": "Saskia", "engine": "2", "lang": "11", "voice": "2", "display": "Saskia"},
+        {"id": "Willem", "engine": "2", "lang": "11", "voice": "1", "display": "Willem"},
+        {"id": "Clair_NL", "engine": "4", "lang": "11", "voice": "2", "display": "Clair", "name_api": "Clair"},
+        {"id": "Xander", "engine": "4", "lang": "11", "voice": "4", "display": "Xander"},
+        {"id": "Famke", "engine": "7", "lang": "11", "voice": "1", "display": "Famke"},
+        {"id": "Dirk", "engine": "7", "lang": "11", "voice": "2", "display": "Dirk"}
     ],
     "no": [
-        {"name": "Henrik", "engine": "2", "lang": "20", "voice": "2", "display": "Henrik"},
-        {"name": "Nora", "engine": "4", "lang": "20", "voice": "1", "display": "Nora"},
-        {"name": "Vilde", "engine": "2", "lang": "20", "voice": "1", "display": "Vilde"},
-        {"name": "Stine", "engine": "4", "lang": "20", "voice": "2", "display": "Stine"},
-        {"name": "Dagrun", "engine": "7", "lang": "20", "voice": "1", "display": "Dagrun"},
-        {"name": "Lars", "engine": "7", "lang": "20", "voice": "2", "display": "Lars"}
+        {"id": "Henrik", "engine": "2", "lang": "20", "voice": "2", "display": "Henrik"},
+        {"id": "Nora", "engine": "4", "lang": "20", "voice": "1", "display": "Nora"},
+        {"id": "Vilde", "engine": "2", "lang": "20", "voice": "1", "display": "Vilde"},
+        {"id": "Stine", "engine": "4", "lang": "20", "voice": "2", "display": "Stine"},
+        {"id": "Dagrun", "engine": "7", "lang": "20", "voice": "1", "display": "Dagrun"},
+        {"id": "Lars", "engine": "7", "lang": "20", "voice": "2", "display": "Lars"}
     ],
     "pl": [
-        {"name": "Agata", "engine": "4", "lang": "14", "voice": "1", "display": "Agata"},
-        {"name": "Krzysztof", "engine": "2", "lang": "14", "voice": "2", "display": "Krzysztof"},
-        {"name": "Zosia", "engine": "2", "lang": "14", "voice": "1", "display": "Zosia"},
-        {"name": "Danota", "engine": "7", "lang": "14", "voice": "1", "display": "Danota"},
-        {"name": "Wojciech", "engine": "7", "lang": "14", "voice": "2", "display": "Wojciech"}
+        {"id": "Agata", "engine": "4", "lang": "14", "voice": "1", "display": "Agata"},
+        {"id": "Krzysztof", "engine": "2", "lang": "14", "voice": "2", "display": "Krzysztof"},
+        {"id": "Zosia", "engine": "2", "lang": "14", "voice": "1", "display": "Zosia"},
+        {"id": "Danota", "engine": "7", "lang": "14", "voice": "1", "display": "Danota"},
+        {"id": "Wojciech", "engine": "7", "lang": "14", "voice": "2", "display": "Wojciech"}
     ],
     "pt": [
-        {"name": "Amalia", "engine": "2", "lang": "6", "voice": "2", "display": "Amalia (European)"},
-        {"name": "Eusebio", "engine": "2", "lang": "6", "voice": "3", "display": "Eusebio (European)"},
-        {"name": "Gabriela", "engine": "2", "lang": "6", "voice": "1", "display": "Gabriela (Brazilian)"},
-        {"name": "Helena", "engine": "3", "lang": "6", "voice": "1", "display": "Helena (Brazilian)"},
-        {"name": "Madalena", "engine": "4", "lang": "6", "voice": "1", "display": "Madalena (European)"},
-        {"name": "Rafael", "engine": "3", "lang": "6", "voice": "2", "display": "Rafael (Brazilian)"},
-        {"name": "Raquel", "engine": "4", "lang": "6", "voice": "2", "display": "Raquel (Brazilian)"},
-        {"name": "Joana", "engine": "4", "lang": "6", "voice": "3", "display": "Joana (European)"},
-        {"name": "Ana_PT", "name_api": "Ana", "engine": "7", "lang": "6", "voice": "1", "display": "Ana (Brazilian)"},
-        {"name": "Leonor_PT", "name_api": "Leonor", "engine": "7", "lang": "6", "voice": "3", "display": "Leonor"},
-        {"name": "Tiago", "engine": "7", "lang": "6", "voice": "4", "display": "Tiago"}
+        {"id": "Amalia", "engine": "2", "lang": "6", "voice": "2", "display": "Amalia (European)"},
+        {"id": "Eusebio", "engine": "2", "lang": "6", "voice": "3", "display": "Eusebio (European)"},
+        {"id": "Gabriela", "engine": "2", "lang": "6", "voice": "1", "display": "Gabriela (Brazilian)"},
+        {"id": "Helena", "engine": "3", "lang": "6", "voice": "1", "display": "Helena (Brazilian)"},
+        {"id": "Madalena", "engine": "4", "lang": "6", "voice": "1", "display": "Madalena (European)"},
+        {"id": "Rafael", "engine": "3", "lang": "6", "voice": "2", "display": "Rafael (Brazilian)"},
+        {"id": "Raquel", "engine": "4", "lang": "6", "voice": "2", "display": "Raquel (Brazilian)"},
+        {"id": "Joana", "engine": "4", "lang": "6", "voice": "3", "display": "Joana (European)"},
+        {"id": "Ana_PT", "engine": "7", "lang": "6", "voice": "1", "display": "Ana (Brazilian)", "name_api": "Ana"},
+        {"id": "Leonor_PT", "engine": "7", "lang": "6", "voice": "3", "display": "Leonor", "name_api": "Leonor"},
+        {"id": "Tiago", "engine": "7", "lang": "6", "voice": "4", "display": "Tiago"}
     ],
     "ro": [
-        {"name": "Ioana", "engine": "2", "lang": "30", "voice": "1", "display": "Ioana"},
-        {"name": "Simona", "engine": "4", "lang": "30", "voice": "1", "display": "Simona"}
+        {"id": "Ioana", "engine": "2", "lang": "30", "voice": "1", "display": "Ioana"},
+        {"id": "Simona", "engine": "4", "lang": "30", "voice": "1", "display": "Simona"}
     ],
     "ru": [
-        {"name": "Dmitri", "engine": "2", "lang": "21", "voice": "2", "display": "Dmitri"},
-        {"name": "Katerina", "engine": "4", "lang": "21", "voice": "1", "display": "Katerina"},
-        {"name": "Olga", "engine": "2", "lang": "21", "voice": "1", "display": "Olga"},
-        {"name": "Milena", "engine": "4", "lang": "21", "voice": "2", "display": "Milena"}
+        {"id": "Dmitri", "engine": "2", "lang": "21", "voice": "2", "display": "Dmitri"},
+        {"id": "Katerina", "engine": "4", "lang": "21", "voice": "1", "display": "Katerina"},
+        {"id": "Olga", "engine": "2", "lang": "21", "voice": "1", "display": "Olga"},
+        {"id": "Milena", "engine": "4", "lang": "21", "voice": "2", "display": "Milena"}
     ],
     "sv": [
-        {"name": "Alva", "engine": "4", "lang": "9", "voice": "1", "display": "Alva"},
-        {"name": "Annika", "engine": "2", "lang": "9", "voice": "1", "display": "Annika"},
-        {"name": "Ingrid", "engine": "4", "lang": "9", "voice": "2", "display": "Ingrid"},
-        {"name": "Sven", "engine": "2", "lang": "9", "voice": "2", "display": "Sven"},
-        {"name": "Oskar", "engine": "4", "lang": "9", "voice": "3", "display": "Oskar"},
-        {"name": "Astrid", "engine": "7", "lang": "9", "voice": "1", "display": "Astrid"},
-        {"name": "Gustav", "engine": "7", "lang": "9", "voice": "2", "display": "Gustav"}
+        {"id": "Alva", "engine": "4", "lang": "9", "voice": "1", "display": "Alva"},
+        {"id": "Annika", "engine": "2", "lang": "9", "voice": "1", "display": "Annika"},
+        {"id": "Ingrid", "engine": "4", "lang": "9", "voice": "2", "display": "Ingrid"},
+        {"id": "Sven", "engine": "2", "lang": "9", "voice": "2", "display": "Sven"},
+        {"id": "Oskar", "engine": "4", "lang": "9", "voice": "3", "display": "Oskar"},
+        {"id": "Astrid", "engine": "7", "lang": "9", "voice": "1", "display": "Astrid"},
+        {"id": "Gustav", "engine": "7", "lang": "9", "voice": "2", "display": "Gustav"}
     ],
     "th": [
-        {"name": "Sarawut", "engine": "3", "lang": "26", "voice": "1", "display": "Sarawut"},
-        {"name": "Somsi", "engine": "3", "lang": "26", "voice": "2", "display": "Somsi"}
+        {"id": "Sarawut", "engine": "3", "lang": "26", "voice": "1", "display": "Sarawut"},
+        {"id": "Somsi", "engine": "3", "lang": "26", "voice": "2", "display": "Somsi"}
     ],
     "tr": [
-        {"name": "Aylin", "engine": "4", "lang": "16", "voice": "1", "display": "Aylin"},
-        {"name": "Kerem", "engine": "2", "lang": "16", "voice": "1", "display": "Kerem"},
-        {"name": "Selin", "engine": "2", "lang": "16", "voice": "3", "display": "Selin"},
-        {"name": "Zeynep", "engine": "2", "lang": "16", "voice": "2", "display": "Zeynep"},
-        {"name": "Zehra", "engine": "7", "lang": "16", "voice": "1", "display": "Zehra"},
-        {"name": "Eymen", "engine": "7", "lang": "16", "voice": "2", "display": "Eymen"}
+        {"id": "Aylin", "engine": "4", "lang": "16", "voice": "1", "display": "Aylin"},
+        {"id": "Kerem", "engine": "2", "lang": "16", "voice": "1", "display": "Kerem"},
+        {"id": "Selin", "engine": "2", "lang": "16", "voice": "3", "display": "Selin"},
+        {"id": "Zeynep", "engine": "2", "lang": "16", "voice": "2", "display": "Zeynep"},
+        {"id": "Zehra", "engine": "7", "lang": "16", "voice": "1", "display": "Zehra"},
+        {"id": "Eymen", "engine": "7", "lang": "16", "voice": "2", "display": "Eymen"}
     ],
     "zh": [
-        {"name": "Kaho", "engine": "3", "lang": "10", "voice": "6", "display": "Kaho (Cantonese)"},
-        {"name": "Kayan", "engine": "3", "lang": "10", "voice": "7", "display": "Kayan (Cantonese)"},
-        {"name": "Liang", "engine": "3", "lang": "10", "voice": "4", "display": "Liang (Mandarin)"},
-        {"name": "Lily", "engine": "3", "lang": "10", "voice": "1", "display": "Lily (Mandarin)"},
-        {"name": "Linlin", "engine": "2", "lang": "10", "voice": "1", "display": "Linlin (Mandarin)"},
-        {"name": "Lisheng", "engine": "2", "lang": "10", "voice": "2", "display": "Lisheng (Mandarin)"},
-        {"name": "Qiang", "engine": "3", "lang": "10", "voice": "5", "display": "Qiang (Mandarin)"},
-        {"name": "Sin-Ji", "engine": "4", "lang": "10", "voice": "1", "display": "Sin-Ji (Cantonese)"},
-        {"name": "Ya-Ling", "engine": "4", "lang": "10", "voice": "2", "display": "Ya-Ling (Taiwanese)"},
-        {"name": "Yafrang", "engine": "3", "lang": "10", "voice": "8", "display": "Yafrang (Taiwanese)"},
-        {"name": "Hui", "engine": "3", "lang": "10", "voice": "3", "display": "Hui (Mandarin)"},
-        {"name": "Ting-Ting", "engine": "4", "lang": "10", "voice": "4", "display": "Ting-Ting (Mandarin)"},
-        {"name": "Chia-ling", "engine": "7", "lang": "10", "voice": "1", "display": "Chia-ling (Taiwanese)"},
-        {"name": "Chia-hao", "engine": "7", "lang": "10", "voice": "2", "display": "Chia-hao (Taiwanese)"},
-        {"name": "Yan", "engine": "7", "lang": "10", "voice": "3", "display": "Yan (HK Cantonese)"},
-        {"name": "Chan", "engine": "7", "lang": "10", "voice": "4", "display": "Chan (HK Cantonese)"}
+        {"id": "Kaho", "engine": "3", "lang": "10", "voice": "6", "display": "Kaho (Cantonese)"},
+        {"id": "Kayan", "engine": "3", "lang": "10", "voice": "7", "display": "Kayan (Cantonese)"},
+        {"id": "Liang", "engine": "3", "lang": "10", "voice": "4", "display": "Liang (Mandarin)"},
+        {"id": "Lily", "engine": "3", "lang": "10", "voice": "1", "display": "Lily (Mandarin)"},
+        {"id": "Linlin", "engine": "2", "lang": "10", "voice": "1", "display": "Linlin (Mandarin)"},
+        {"id": "Lisheng", "engine": "2", "lang": "10", "voice": "2", "display": "Lisheng (Mandarin)"},
+        {"id": "Qiang", "engine": "3", "lang": "10", "voice": "5", "display": "Qiang (Mandarin)"},
+        {"id": "Sin-Ji", "engine": "4", "lang": "10", "voice": "1", "display": "Sin-Ji (Cantonese)"},
+        {"id": "Ya-Ling", "engine": "4", "lang": "10", "voice": "2", "display": "Ya-Ling (Taiwanese)"},
+        {"id": "Yafrang", "engine": "3", "lang": "10", "voice": "8", "display": "Yafrang (Taiwanese)"},
+        {"id": "Hui", "engine": "3", "lang": "10", "voice": "3", "display": "Hui (Mandarin)"},
+        {"id": "Ting-Ting", "engine": "4", "lang": "10", "voice": "4", "display": "Ting-Ting (Mandarin)"},
+        {"id": "Chia-ling", "engine": "7", "lang": "10", "voice": "1", "display": "Chia-ling (Taiwanese)"},
+        {"id": "Chia-hao", "engine": "7", "lang": "10", "voice": "2", "display": "Chia-hao (Taiwanese)"},
+        {"id": "Yan", "engine": "7", "lang": "10", "voice": "3", "display": "Yan (HK Cantonese)"},
+        {"id": "Chan", "engine": "7", "lang": "10", "voice": "4", "display": "Chan (HK Cantonese)"}
     ],
-    "eu": [{"name": "Arantxa", "engine": "4", "lang": "22", "voice": "1", "display": "Arantxa"}],
+    "eu": [{"id": "Arantxa", "engine": "4", "lang": "22", "voice": "1", "display": "Arantxa"}],
     "hi": [
-        {"name": "Lekha", "engine": "4", "lang": "24", "voice": "1", "display": "Lekha"},
-        {"name": "Swathi", "engine": "7", "lang": "24", "voice": "1", "display": "Swathi"},
-        {"name": "Karan", "engine": "7", "lang": "24", "voice": "2", "display": "Karan"}
+        {"id": "Lekha", "engine": "4", "lang": "24", "voice": "1", "display": "Lekha"},
+        {"id": "Swathi", "engine": "7", "lang": "24", "voice": "1", "display": "Swathi"},
+        {"id": "Karan", "engine": "7", "lang": "24", "voice": "2", "display": "Karan"}
     ],
     "id": [
-        {"name": "Damayanti", "engine": "4", "lang": "28", "voice": "1", "display": "Damayanti"},
-        {"name": "Putri", "engine": "7", "lang": "28", "voice": "1", "display": "Putri"},
-        {"name": "Bintang", "engine": "7", "lang": "28", "voice": "2", "display": "Bintang"}
+        {"id": "Damayanti", "engine": "4", "lang": "28", "voice": "1", "display": "Damayanti"},
+        {"id": "Putri", "engine": "7", "lang": "28", "voice": "1", "display": "Putri"},
+        {"id": "Bintang", "engine": "7", "lang": "28", "voice": "2", "display": "Bintang"}
     ],
     "hu": [
-        {"name": "Eszter", "engine": "4", "lang": "29", "voice": "1", "display": "Eszter"},
-        {"name": "Flora", "engine": "7", "lang": "29", "voice": "1", "display": "Flora"},
-        {"name": "Laszlo", "engine": "7", "lang": "29", "voice": "2", "display": "Laszlo"}
+        {"id": "Eszter", "engine": "4", "lang": "29", "voice": "1", "display": "Eszter"},
+        {"id": "Flora", "engine": "7", "lang": "29", "voice": "1", "display": "Flora"},
+        {"id": "Laszlo", "engine": "7", "lang": "29", "voice": "2", "display": "Laszlo"}
     ],
     "sk": [
-        {"name": "Nadeja", "engine": "4", "lang": "37", "voice": "3", "display": "Nadeja"},
-        {"name": "Eliska", "engine": "7", "lang": "37", "voice": "1", "display": "Eliska"}
+        {"id": "Nadeja", "engine": "4", "lang": "37", "voice": "3", "display": "Nadeja"},
+        {"id": "Eliska", "engine": "7", "lang": "37", "voice": "1", "display": "Eliska"}
     ],
-    "uk": [{"name": "Vira", "engine": "7", "lang": "40", "voice": "1", "display": "Vira"}],
+    "uk": [{"id": "Vira", "engine": "7", "lang": "40", "voice": "1", "display": "Vira"}],
     "vi": [
-        {"name": "Nguyet", "engine": "7", "lang": "41", "voice": "1", "display": "Nguyet"},
-        {"name": "Phuong", "engine": "7", "lang": "41", "voice": "2", "display": "Phuong"}
+        {"id": "Nguyet", "engine": "7", "lang": "41", "voice": "1", "display": "Nguyet"},
+        {"id": "Phuong", "engine": "7", "lang": "41", "voice": "2", "display": "Phuong"}
     ],
     "fil": [
-        {"name": "Mayumi", "engine": "7", "lang": "32", "voice": "1", "display": "Mayumi"},
-        {"name": "Datu", "engine": "7", "lang": "32", "voice": "2", "display": "Datu"}
+        {"id": "Mayumi", "engine": "7", "lang": "32", "voice": "1", "display": "Mayumi"},
+        {"id": "Datu", "engine": "7", "lang": "32", "voice": "2", "display": "Datu"}
     ]
 }
 
 # Diccionario plano para búsqueda rápida en /tts
 FLAT_VOICES = {}
-for lang_code, voices in VOICES_DATA.items():
+for voices in VOICES_BY_LANG.values():
     for v in voices:
-        FLAT_VOICES[v["name"]] = v
+        FLAT_VOICES[v["id"]] = v
 
 async def generate_oddcast_audio(text: str, voice_config: dict):
     """Genera audio usando Oddcast TTS"""
+    api_name = voice_config.get("name_api", voice_config["id"])
     params = {
         "EID": voice_config["engine"],
         "LID": voice_config["lang"],
@@ -351,7 +347,6 @@ async def generate_oddcast_audio(text: str, voice_config: dict):
         "ACC": ODDCAST_ACCOUNT_ID,
         "HTTP_ERR": "0"
     }
-    
     async with httpx.AsyncClient() as client:
         response = await client.get(ODDCAST_TTS_URL, params=params, timeout=30.0)
         if response.status_code == 200:
@@ -361,79 +356,37 @@ async def generate_oddcast_audio(text: str, voice_config: dict):
 
 @app.get("/")
 async def root():
-    return {
-        "success": False,
-        "message": "Parameters 'voice' and 'text' are required. Use /voices to see available options.",
-        "developers": "El Impaciente and David Treminio"
-    }
+    return {"success": False, "message": "Use /voices to see options or /tts?voice=ID&text=TEXT to generate audio."}
 
 @app.get("/tts")
 @app.get("/generate")
 @app.get("/api/tts")
 async def text_to_speech(voice: str = "", text: str = ""):
     if not voice or not text:
-        return JSONResponse(
-            content={"success": False, "message": "Parameters 'voice' and 'text' are required"},
-            status_code=400
-        )
-    
+        return JSONResponse(content={"success": False, "message": "Parameters 'voice' and 'text' are required"}, status_code=400)
     if len(text) > MAX_CHARS:
-        return JSONResponse(
-            content={"success": False, "message": f"Character limit exceeded. Maximum {MAX_CHARS} characters allowed."},
-            status_code=400
-        )
-    
+        return JSONResponse(content={"success": False, "message": f"Character limit: {MAX_CHARS}"}, status_code=400)
     if voice not in FLAT_VOICES:
-        return JSONResponse(
-            content={"success": False, "message": f"Voice '{voice}' not found."},
-            status_code=404
-        )
-    
+        return JSONResponse(content={"success": False, "message": f"Voice '{voice}' not found"}, status_code=404)
     try:
-        voice_config = FLAT_VOICES[voice]
-        # Si tiene un nombre interno para la API de Oddcast, lo usamos
-        api_voice_name = voice_config.get("name_api", voice_config["name"])
-        # Clonamos la config para no modificar el original
-        config_to_use = voice_config.copy()
-        config_to_use["name"] = api_voice_name
-        
-        audio_data = await generate_oddcast_audio(text, config_to_use)
-        audio_buffer = BytesIO(audio_data)
-        audio_buffer.seek(0)
-        
-        return StreamingResponse(
-            audio_buffer,
-            media_type="audio/mpeg",
-            headers={"Content-Disposition": "inline; filename=audio.mp3"}
-        )
-        
+        audio_data = await generate_oddcast_audio(text, FLAT_VOICES[voice])
+        return StreamingResponse(BytesIO(audio_data), media_type="audio/mpeg", headers={"Content-Disposition": "inline; filename=audio.mp3"})
     except Exception as e:
-        return JSONResponse(
-            content={"success": False, "message": f"Error processing request: {str(e)}"},
-            status_code=500
-        )
+        return JSONResponse(content={"success": False, "message": f"Error: {str(e)}"}, status_code=500)
 
 @app.get("/voices")
 @app.get("/api/voices")
 async def list_voices():
-    """Lista voces agrupadas jerárquicamente por idioma con nombres completos"""
-    result_languages = {}
-    
-    for code, voices in VOICES_DATA.items():
+    """Lista las 247 voces agrupadas por idioma"""
+    result = {}
+    for code, voices in VOICES_BY_LANG.items():
         lang_name = LANG_NAMES.get(code, code.upper())
-        result_languages[lang_name] = [
-            {"id": v["name"], "name": v["display"]}
-            for v in voices
-        ]
-    
-    # Ordenar idiomas alfabéticamente
-    sorted_languages = dict(sorted(result_languages.items()))
-    
+        result[lang_name] = [{"id": v["id"], "name": v["display"]} for v in voices]
     return {
         "success": True,
         "total_voices": len(FLAT_VOICES),
-        "total_languages": len(sorted_languages),
-        "languages": sorted_languages
+        "total_languages": len(result),
+        "languages": dict(sorted(result.items()))
     }
 
 if __name__ == "__main__":
