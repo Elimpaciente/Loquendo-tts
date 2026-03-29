@@ -404,3 +404,38 @@ async def list_voices():
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
+
+
+@app.get("/voices_ordered")
+async def get_voices_ordered():
+    ordered_languages_list = []
+
+    # Prioritize English and Spanish
+    priority_languages = ["en", "es"]
+    added_language_codes = set()
+
+    for lang_code in priority_languages:
+        if lang_code in VOICES_BY_LANG:
+            ordered_languages_list.append({
+                "code": lang_code,
+                "name": LANG_NAMES.get(lang_code, lang_code),
+                "voices": [{
+                    "id": v["id"],
+                    "name": v["display"]
+                } for v in VOICES_BY_LANG[lang_code]]
+            })
+            added_language_codes.add(lang_code)
+
+    # Add remaining languages in their original order from VOICES_BY_LANG
+    for lang_code, voices in VOICES_BY_LANG.items():
+        if lang_code not in added_language_codes:
+            ordered_languages_list.append({
+                "code": lang_code,
+                "name": LANG_NAMES.get(lang_code, lang_code),
+                "voices": [{
+                    "id": v["id"],
+                    "name": v["display"]
+                } for v in voices]
+            })
+
+    return JSONResponse({"success": True, "languages": ordered_languages_list})
