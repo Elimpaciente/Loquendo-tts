@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse, StreamingResponse
 import httpx
 from io import BytesIO
+from collections import OrderedDict
 
 app = FastAPI()
 
@@ -10,10 +11,10 @@ ODDCAST_TTS_URL = "http://cache-a.oddcast.com/tts/genB.php"
 ODDCAST_ACCOUNT_ID = "9066743"
 MAX_CHARS = 600
 
-# Diccionario de idiomas
+# Mapeo de códigos de idioma a nombres completos
 LANG_NAMES = {
-    "ar": "Arabic", "ca": "Catalan", "cs": "Czech", "da": "Danish", "de": "German",
-    "el": "Greek", "en": "English", "eo": "Esperanto", "es": "Spanish", "fi": "Finnish",
+    "en": "English", "es": "Spanish", "ar": "Arabic", "ca": "Catalan", "cs": "Czech", 
+    "da": "Danish", "de": "German", "el": "Greek", "eo": "Esperanto", "fi": "Finnish",
     "fr": "French", "gl": "Galician", "it": "Italian", "ja": "Japanese", "ko": "Korean",
     "nl": "Dutch", "no": "Norwegian", "pl": "Polish", "pt": "Portuguese", "ro": "Romanian",
     "ru": "Russian", "sv": "Swedish", "th": "Thai", "tr": "Turkish", "zh": "Chinese",
@@ -21,53 +22,8 @@ LANG_NAMES = {
     "uk": "Ukrainian", "vi": "Vietnamese", "fil": "Filipino"
 }
 
-# 247 VOCES DISTRIBUIDAS EN 33 IDIOMAS (RECONSTRUIDO DESDE CERO)
+# 247 VOCES DISTRIBUIDAS EN 33 IDIOMAS (RECONSTRUIDO CON IDs ÚNICOS)
 VOICES_BY_LANG = {
-    "ar": [
-        {"id": "Laila", "engine": "2", "lang": "27", "voice": "2", "display": "Laila"},
-        {"id": "Tarik", "engine": "2", "lang": "27", "voice": "1", "display": "Tarik"},
-        {"id": "Maged", "engine": "4", "lang": "27", "voice": "1", "display": "Maged"},
-        {"id": "Amina", "engine": "7", "lang": "27", "voice": "1", "display": "Amina"},
-        {"id": "Jamal", "engine": "7", "lang": "27", "voice": "2", "display": "Jamal"}
-    ],
-    "ca": [
-        {"id": "Empar", "engine": "2", "lang": "5", "voice": "3", "display": "Empar (Valencian)"},
-        {"id": "Jordi", "engine": "2", "lang": "5", "voice": "2", "display": "Jordi (Catalan)"},
-        {"id": "Montserrat", "engine": "2", "lang": "5", "voice": "1", "display": "Montserrat (Catalan)"},
-        {"id": "Nuria", "engine": "4", "lang": "5", "voice": "1", "display": "Nuria"}
-    ],
-    "cs": [
-        {"id": "Zuzana", "engine": "4", "lang": "18", "voice": "1", "display": "Zuzana"},
-        {"id": "Pavla", "engine": "7", "lang": "18", "voice": "1", "display": "Pavla"}
-    ],
-    "da": [
-        {"id": "Frida", "engine": "2", "lang": "19", "voice": "1", "display": "Frida"},
-        {"id": "Ida", "engine": "4", "lang": "19", "voice": "1", "display": "Ida"},
-        {"id": "Magnus", "engine": "2", "lang": "19", "voice": "2", "display": "Magnus"},
-        {"id": "Nanna", "engine": "4", "lang": "19", "voice": "2", "display": "Nanna"},
-        {"id": "Dagny", "engine": "7", "lang": "19", "voice": "1", "display": "Dagny"},
-        {"id": "Erik", "engine": "7", "lang": "19", "voice": "2", "display": "Erik"}
-    ],
-    "de": [
-        {"id": "Katrin", "engine": "2", "lang": "3", "voice": "3", "display": "Katrin"},
-        {"id": "Klara", "engine": "1", "lang": "3", "voice": "1", "display": "Klara"},
-        {"id": "Reiner", "engine": "1", "lang": "3", "voice": "2", "display": "Reiner"},
-        {"id": "Stefan", "engine": "2", "lang": "3", "voice": "2", "display": "Stefan"},
-        {"id": "Steffi", "engine": "4", "lang": "3", "voice": "1", "display": "Steffi"},
-        {"id": "Ulrike", "engine": "2", "lang": "3", "voice": "1", "display": "Ulrike"},
-        {"id": "Yannick", "engine": "4", "lang": "3", "voice": "2", "display": "Yannick"},
-        {"id": "Anna", "engine": "4", "lang": "3", "voice": "3", "display": "Anna"},
-        {"id": "Hilda", "engine": "7", "lang": "3", "voice": "1", "display": "Hilda"},
-        {"id": "Heinz", "engine": "7", "lang": "3", "voice": "2", "display": "Heinz"}
-    ],
-    "el": [
-        {"id": "Afroditi", "engine": "2", "lang": "8", "voice": "1", "display": "Afroditi"},
-        {"id": "Artemis", "engine": "2", "lang": "8", "voice": "2", "display": "Artemis"},
-        {"id": "Nikos", "engine": "2", "lang": "8", "voice": "3", "display": "Nikos"},
-        {"id": "Alexandros", "engine": "4", "lang": "8", "voice": "1", "display": "Alexandros"},
-        {"id": "Eleni", "engine": "7", "lang": "8", "voice": "1", "display": "Eleni"},
-        {"id": "Giorgos", "engine": "7", "lang": "8", "voice": "2", "display": "Giorgos"}
-    ],
     "en": [
         {"id": "Alan", "engine": "2", "lang": "1", "voice": "9", "display": "Alan (Australian)"},
         {"id": "Allison", "engine": "2", "lang": "1", "voice": "7", "display": "Allison (US)"},
@@ -133,13 +89,12 @@ VOICES_BY_LANG = {
         {"id": "Choirboy I", "engine": "6", "lang": "1", "voice": "20", "display": "Choirboy I"},
         {"id": "Choirboy II", "engine": "6", "lang": "1", "voice": "21", "display": "Choirboy II"}
     ],
-    "eo": [{"id": "Ludoviko", "engine": "2", "lang": "31", "voice": "1", "display": "Ludoviko"}],
     "es": [
         {"id": "Alberto", "engine": "1", "lang": "2", "voice": "2", "display": "Alberto (Mexican)"},
         {"id": "Carlos", "engine": "2", "lang": "2", "voice": "7", "display": "Carlos (American)"},
         {"id": "Carmen", "engine": "2", "lang": "2", "voice": "1", "display": "Carmen (Castilian)"},
-        {"id": "Diego_AR", "engine": "2", "lang": "2", "voice": "4", "display": "Diego (Argentine)", "name_api": "Diego"},
-        {"id": "Diego_ES", "engine": "4", "lang": "2", "voice": "1", "display": "Diego (Castilian)", "name_api": "Diego"},
+        {"id": "Diego Argentino", "engine": "2", "lang": "2", "voice": "4", "display": "Diego Argentino"},
+        {"id": "Diego Castilian", "engine": "4", "lang": "2", "voice": "1", "display": "Diego Castilian"},
         {"id": "Esperanza", "engine": "2", "lang": "2", "voice": "5", "display": "Esperanza (Mexican)"},
         {"id": "Francisco", "engine": "3", "lang": "2", "voice": "2", "display": "Francisco (Mexican)"},
         {"id": "Francisca", "engine": "2", "lang": "2", "voice": "3", "display": "Francisca (Chilean)"},
@@ -156,6 +111,52 @@ VOICES_BY_LANG = {
         {"id": "Ximena", "engine": "2", "lang": "2", "voice": "10", "display": "Ximena (American)"},
         {"id": "Javier", "engine": "4", "lang": "2", "voice": "5", "display": "Javier (Mexican)"}
     ],
+    "ar": [
+        {"id": "Laila", "engine": "2", "lang": "27", "voice": "2", "display": "Laila"},
+        {"id": "Tarik", "engine": "2", "lang": "27", "voice": "1", "display": "Tarik"},
+        {"id": "Maged", "engine": "4", "lang": "27", "voice": "1", "display": "Maged"},
+        {"id": "Amina", "engine": "7", "lang": "27", "voice": "1", "display": "Amina"},
+        {"id": "Jamal", "engine": "7", "lang": "27", "voice": "2", "display": "Jamal"}
+    ],
+    "ca": [
+        {"id": "Empar", "engine": "2", "lang": "5", "voice": "3", "display": "Empar (Valencian)"},
+        {"id": "Jordi", "engine": "2", "lang": "5", "voice": "2", "display": "Jordi (Catalan)"},
+        {"id": "Montserrat", "engine": "2", "lang": "5", "voice": "1", "display": "Montserrat (Catalan)"},
+        {"id": "Nuria", "engine": "4", "lang": "5", "voice": "1", "display": "Nuria"}
+    ],
+    "cs": [
+        {"id": "Zuzana", "engine": "4", "lang": "18", "voice": "1", "display": "Zuzana"},
+        {"id": "Pavla", "engine": "7", "lang": "18", "voice": "1", "display": "Pavla"}
+    ],
+    "da": [
+        {"id": "Frida", "engine": "2", "lang": "19", "voice": "1", "display": "Frida"},
+        {"id": "Ida", "engine": "4", "lang": "19", "voice": "1", "display": "Ida"},
+        {"id": "Magnus", "engine": "2", "lang": "19", "voice": "2", "display": "Magnus"},
+        {"id": "Nanna", "engine": "4", "lang": "19", "voice": "2", "display": "Nanna"},
+        {"id": "Dagny", "engine": "7", "lang": "19", "voice": "1", "display": "Dagny"},
+        {"id": "Erik", "engine": "7", "lang": "19", "voice": "2", "display": "Erik"}
+    ],
+    "de": [
+        {"id": "Katrin", "engine": "2", "lang": "3", "voice": "3", "display": "Katrin"},
+        {"id": "Klara", "engine": "1", "lang": "3", "voice": "1", "display": "Klara"},
+        {"id": "Reiner", "engine": "1", "lang": "3", "voice": "2", "display": "Reiner"},
+        {"id": "Stefan", "engine": "2", "lang": "3", "voice": "2", "display": "Stefan"},
+        {"id": "Steffi", "engine": "4", "lang": "3", "voice": "1", "display": "Steffi"},
+        {"id": "Ulrike", "engine": "2", "lang": "3", "voice": "1", "display": "Ulrike"},
+        {"id": "Yannick", "engine": "4", "lang": "3", "voice": "2", "display": "Yannick"},
+        {"id": "Anna", "engine": "4", "lang": "3", "voice": "3", "display": "Anna"},
+        {"id": "Hilda", "engine": "7", "lang": "3", "voice": "1", "display": "Hilda"},
+        {"id": "Heinz", "engine": "7", "lang": "3", "voice": "2", "display": "Heinz"}
+    ],
+    "el": [
+        {"id": "Afroditi", "engine": "2", "lang": "8", "voice": "1", "display": "Afroditi"},
+        {"id": "Artemis", "engine": "2", "lang": "8", "voice": "2", "display": "Artemis"},
+        {"id": "Nikos", "engine": "2", "lang": "8", "voice": "3", "display": "Nikos"},
+        {"id": "Alexandros", "engine": "4", "lang": "8", "voice": "1", "display": "Alexandros"},
+        {"id": "Eleni", "engine": "7", "lang": "8", "voice": "1", "display": "Eleni"},
+        {"id": "Giorgos", "engine": "7", "lang": "8", "voice": "2", "display": "Giorgos"}
+    ],
+    "eo": [{"id": "Ludoviko", "engine": "2", "lang": "31", "voice": "1", "display": "Ludoviko"}],
     "fi": [
         {"id": "Marko", "engine": "2", "lang": "23", "voice": "2", "display": "Marko"},
         {"id": "Milla", "engine": "2", "lang": "23", "voice": "1", "display": "Milla"},
@@ -216,7 +217,7 @@ VOICES_BY_LANG = {
         {"id": "Ellen", "engine": "4", "lang": "11", "voice": "1", "display": "Ellen (Belgian)"},
         {"id": "Saskia", "engine": "2", "lang": "11", "voice": "2", "display": "Saskia"},
         {"id": "Willem", "engine": "2", "lang": "11", "voice": "1", "display": "Willem"},
-        {"id": "Clair_NL", "engine": "4", "lang": "11", "voice": "2", "display": "Clair", "name_api": "Clair"},
+        {"id": "Clair_NL", "engine": "4", "lang": "11", "voice": "2", "display": "Clair"},
         {"id": "Xander", "engine": "4", "lang": "11", "voice": "4", "display": "Xander"},
         {"id": "Famke", "engine": "7", "lang": "11", "voice": "1", "display": "Famke"},
         {"id": "Dirk", "engine": "7", "lang": "11", "voice": "2", "display": "Dirk"}
@@ -245,8 +246,8 @@ VOICES_BY_LANG = {
         {"id": "Rafael", "engine": "3", "lang": "6", "voice": "2", "display": "Rafael (Brazilian)"},
         {"id": "Raquel", "engine": "4", "lang": "6", "voice": "2", "display": "Raquel (Brazilian)"},
         {"id": "Joana", "engine": "4", "lang": "6", "voice": "3", "display": "Joana (European)"},
-        {"id": "Ana_PT", "engine": "7", "lang": "6", "voice": "1", "display": "Ana (Brazilian)", "name_api": "Ana"},
-        {"id": "Leonor_PT", "engine": "7", "lang": "6", "voice": "3", "display": "Leonor", "name_api": "Leonor"},
+        {"id": "Ana_PT", "engine": "7", "lang": "6", "voice": "1", "display": "Ana (Brazilian)"},
+        {"id": "Leonor_PT", "engine": "7", "lang": "6", "voice": "3", "display": "Leonor"},
         {"id": "Tiago", "engine": "7", "lang": "6", "voice": "4", "display": "Tiago"}
     ],
     "ro": [
@@ -337,6 +338,7 @@ for voices in VOICES_BY_LANG.values():
 
 async def generate_oddcast_audio(text: str, voice_config: dict):
     """Genera audio usando Oddcast TTS"""
+    # Usar id como nombre de la voz si no hay name_api
     api_name = voice_config.get("name_api", voice_config["id"])
     params = {
         "EID": voice_config["engine"],
@@ -377,16 +379,26 @@ async def text_to_speech(voice: str = "", text: str = ""):
 @app.get("/voices")
 @app.get("/api/voices")
 async def list_voices():
-    """Lista las 247 voces agrupadas por idioma"""
-    result = {}
-    for code, voices in VOICES_BY_LANG.items():
+    """Lista las 247 voces con prioridad English y Spanish"""
+    # Usar OrderedDict para mantener el orden manual de English y Spanish primero
+    result = OrderedDict()
+    
+    # Primero añadir English y Spanish
+    for code in ["en", "es"]:
+        lang_name = LANG_NAMES[code]
+        result[lang_name] = [{"id": v["id"], "name": v["display"]} for v in VOICES_BY_LANG[code]]
+    
+    # Luego añadir el resto alfabéticamente
+    remaining_codes = sorted([c for c in VOICES_BY_LANG.keys() if c not in ["en", "es"]])
+    for code in remaining_codes:
         lang_name = LANG_NAMES.get(code, code.upper())
-        result[lang_name] = [{"id": v["id"], "name": v["display"]} for v in voices]
+        result[lang_name] = [{"id": v["id"], "name": v["display"]} for v in VOICES_BY_LANG[code]]
+        
     return {
         "success": True,
         "total_voices": len(FLAT_VOICES),
         "total_languages": len(result),
-        "languages": dict(sorted(result.items()))
+        "languages": result
     }
 
 if __name__ == "__main__":
